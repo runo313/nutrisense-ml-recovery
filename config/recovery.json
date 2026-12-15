@@ -1,0 +1,50 @@
+{
+  "label": {
+    "threshold_id": "hrv_sdnn_baseline_deviation",
+    "bound_field": "soft_bound",
+    "comparison": "strictly_less_than",
+    "target_offset_days": 1,
+    "deviation_formula": "(value - baseline) / baseline"
+  },
+  "feature_cutoff": "Features use data through the end of local day D only. The sleep session ending on the morning of D+1 is excluded.",
+  "metric_key_map": {
+    "hrv_sdnn": "hrv",
+    "resting_hr_bpm": "resting_heart_rate",
+    "active_energy_kcal": "active_energy_burned"
+  },
+  "usable_day": {
+    "requires_all": ["hrv", "sleep_previous_night", "resting_heart_rate"],
+    "requires_any": ["step_count", "active_energy_burned"]
+  },
+  "sleep": {
+    "stages_counted": ["core", "deep", "rem", "unspecified"],
+    "attach_to": "local morning the session ends",
+    "in_bed_fallback": false
+  },
+  "baseline": {
+    "window_days_source": "thresholds.baseline_window_days",
+    "window_includes_target_day": false,
+    "day_boundary": "local calendar day, using each record's own UTC offset",
+    "statistic_over": "daily_values",
+    "min_data_days_counts": "distinct local days with data inside the window",
+    "missing_day_handling": "days without data are skipped; the window stays fixed at baseline_window_days calendar days"
+  },
+  "daily_rollup": {
+    "mean": ["hrv", "resting_heart_rate"],
+    "sum": ["step_count", "active_energy_burned"]
+  },
+  "daily_aggregation": {
+    "hrv": "mean",
+    "hrv_extra_columns": ["sleep_window_mean"],
+    "min_hrv_readings_per_day": 1
+  },
+  "_nutrisense_alignment": {
+    "status": "diverges until the Wearable SAPI summary refactor ships",
+    "current_nutrisense_behavior": "Baseline averages raw readings over midnight 30 days ago through now(), includes the evaluated day, counts readings not days, and cuts days in the database timezone.",
+    "intended_definition": "This file. The Wearable SAPI story feature/system-wearable-summary-per-day brings NutriSense in line with it.",
+    "matches_today": ["daily HRV is the mean of the day's readings", "one reading is enough for a day", "bad day is strictly below baseline * (1 + soft_bound)"]
+  },
+  "_open_decisions": [
+    "min_hrv_readings_per_day: revisit after the audit reports how many days rest on a single reading; change it in NutriSense and here together"
+  ]
+}

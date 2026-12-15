@@ -221,3 +221,5 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+src/recovery_ml/.DS_Store
+src/.DS_Store
