@@ -1,78 +1,111 @@
 import pandas as pd
 from pandas import DataFrame
 
-def build_daily(exports) -> DataFrame:
-    pass
+STAGES = ['core', 'deep', 'rem', 'unspecified']
 
-def point_metrics_per_day(point_metrics:DataFrame) -> DataFrame: 
-    
-    point_metrics['local_date'] = (point_metrics['recorded_at'].apply(lambda x: pd.Timestamp(x).date()))
+COLUMNS = [
+    'local_date', 'hrv_mean', 'hrv_readings', 'hrv_sleep_mean', 'resting_hr',
+    'steps', 'steps_source', 'active_energy', 'active_energy_source',
+    'sleep_total_min', 'sleep_core_min', 'sleep_deep_min', 'sleep_rem_min',
+    'sleep_unspecified_min', 'usable',
+]
 
-    hrv_daily = (
-        point_metrics[point_metrics['metric_type'] == 'hrv']
-        .groupby('local_date')
-        .agg(
-            hrv_mean=('value', 'mean'),
-            hrv_readings=('value', 'count'),
-            hrv_source=('source_device', 'first')
-        )
+def source_class(device) -> str:
+    device = str(device)
+    if 'Watch' in device:
+        return 'watch'
+    if 'iPhone' in device:
+        return 'phone'
+    return 'other'
+
+def watch_first(pm: DataFrame, metric_type: str, name: str) -> DataFrame:
+    """Daily total per source, then the Watch total if there is one, otherwise the iPhone total."""
+    rows = pm[(pm['metric_type'] == metric_type) & pm['source_class'].isin(['watch', 'phone'])]
+    totals = rows.groupby(['local_date', 'source_class'])['value'].sum().unstack()
+    totals = totals.reindex(columns=['watch', 'phone'])
+
+    result = DataFrame(index=totals.index)
+    result[name] = totals['watch'].fillna(totals['phone'])
+    result[f'{name}_source'] = totals['watch'].notna().map({True: 'watch', False: 'phone'})
+    return result
+
+
+def point_metrics_per_day(point_metrics: DataFrame) -> DataFrame:
+    pm = point_metrics.copy()
+    pm['local_date'] = pm['recorded_at'].str[:10]
+    pm['source_class'] = pm['source_device'].apply(source_class)
+
+    hrv = pm[pm['metric_type'] == 'hrv'].groupby('local_date').agg(
+        hrv_mean=('value', 'mean'),
+        hrv_readings=('value', 'count'),
     )
-
-    step_count_daily = (
-        point_metrics[point_metrics['metric_type'] == 'step_count']
-        .groupby('local_date')
-        .agg(
-            steps=('value', 'sum'),
-            steps_source=('source_device', 'first')
-        )
+    resting_hr = pm[pm['metric_type'] == 'resting_heart_rate'].groupby('local_date').agg(
+        resting_hr=('value', 'mean'),
     )
+    steps = watch_first(pm, 'step_count', 'steps')
+    energy = watch_first(pm, 'active_energy_burned', 'active_energy')
 
-    active_energy_daily = (
-        point_metrics[point_metrics['metric_type'] == 'active_energy_burned']
-        .groupby('local_date')
-        .agg(
-            active_energy=('value', 'sum'),
-            ae_source=('source_device', 'first')
-        )
-    )
-
-    resting_hr_daily = (
-        point_metrics[point_metrics['metric_type'] == 'resting_heart_rate']
-        .groupby('local_date')
-        .agg(
-            resting_hr=('value', 'sum'),
-            resting_hr_source=('source_device', 'first')
-        )
-    )
-    daily_point_metrics = pd.concat(
-        [hrv_daily, step_count_daily, active_energy_daily,resting_hr_daily],
-        axis=1
-    ).reset_index()
-    return daily_point_metrics
+    return pd.concat([hrv, resting_hr, steps, energy], axis=1)
 
 def sleep_per_night(sleep_sessions: DataFrame) -> DataFrame:
-    sleep_sessions['start_time'] = pd.to_datetime(sleep_sessions['start_time'], utc=True)
-    sleep_sessions['end_time'] = pd.to_datetime(sleep_sessions['end_time'], utc=True)
+    columns = [f'sleep_{s}_min' for s in STAGES] + ['sleep_total_min']
+    if sleep_sessions.empty:
+        return DataFrame(columns=columns)
 
-    sleep_sessions['sleep_date'] = (
-        sleep_sessions['end_time']
-        .apply(lambda x: (x + pd.Timedelta(hours=12)).date())
+    ss = sleep_sessions.copy()
+    ss['night'] = ss['end_time'].str[:10]  # local morning the night ends
+    start = pd.to_datetime(ss['start_time'], utc=True)
+    end = pd.to_datetime(ss['end_time'], utc=True)
+    ss['minutes'] = (end - start).dt.total_seconds() / 60
+
+    sleep = ss.groupby(['night', 'stage'])['minutes'].sum().unstack(fill_value=0)
+    sleep = sleep.reindex(columns=STAGES, fill_value=0)
+    sleep.columns = [f'sleep_{s}_min' for s in STAGES]
+    sleep['sleep_total_min'] = sleep.sum(axis=1)
+    return sleep
+
+def sleep_window_hrv(point_metrics: DataFrame, sleep_sessions: DataFrame) -> DataFrame:
+    """Mean HRV of readings taken during each night's sleep, keyed by the morning the night ends."""
+    hrv = point_metrics[point_metrics['metric_type'] == 'hrv'].copy()
+    if hrv.empty or sleep_sessions.empty:
+        return DataFrame(columns=['hrv_sleep_mean'])
+
+    ss = sleep_sessions.copy()
+    ss['night'] = ss['end_time'].str[:10]
+    ss['start'] = pd.to_datetime(ss['start_time'], utc=True)
+    ss['end'] = pd.to_datetime(ss['end_time'], utc=True)
+    windows = (
+        ss.groupby('night')
+        .agg(window_start=('start', 'min'), window_end=('end', 'max'))
+        .reset_index()
+        .sort_values('window_start')
     )
 
-    sleep_sessions['duration_min'] = (
-        sleep_sessions['end_time'] - sleep_sessions['start_time']
-    ).dt.total_seconds() / 60
+    hrv['time'] = pd.to_datetime(hrv['recorded_at'], utc=True)
+    hrv = hrv.sort_values('time')
 
-    sleep_daily = (sleep_sessions.pivot_table(
-        index='sleep_date',
-        columns='stage',
-        values='duration_min',
-        aggfunc='sum',
-        fill_value=0
-    ).reset_index())
-    sleep_cols = ['core', 'rem','unspecified']
-    sleep_daily['sleep_total_min'] = sleep_daily[sleep_cols].sum(axis=1)
-    return sleep_daily
+    matched = pd.merge_asof(hrv, windows, left_on='time', right_on='window_start', direction='backward')
+    matched = matched[matched['time'] <= matched['window_end']]
+    return matched.groupby('night').agg(hrv_sleep_mean=('value', 'mean'))
 
-def sleep_window_hrv(point_metrics:DataFrame) -> DataFrame:
-    pass
+
+def build_daily(exports) -> DataFrame:
+    daily = pd.concat([
+        point_metrics_per_day(exports.point_metrics),
+        sleep_window_hrv(exports.point_metrics, exports.sleep_sessions),
+        sleep_per_night(exports.sleep_sessions),
+    ], axis=1)
+
+    # one row for every calendar day, so gaps show up as empty rows
+    all_dates = pd.date_range(daily.index.min(), daily.index.max()).strftime('%Y-%m-%d')
+    daily = daily.reindex(all_dates)
+    daily.index.name = 'local_date'
+
+    daily['hrv_readings'] = daily['hrv_readings'].fillna(0).astype(int)
+    daily['usable'] = (
+        daily['hrv_mean'].notna()
+        & daily['resting_hr'].notna()
+        & daily['sleep_total_min'].notna()
+        & (daily['steps'].notna() | daily['active_energy'].notna())
+    )
+    return daily.reset_index()[COLUMNS]
