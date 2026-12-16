@@ -229,3 +229,4 @@ check.py
 scripts/run_audit.py
 src/recovery_ml/audit/
 src/recovery_ml/audit/report.py
+local/
