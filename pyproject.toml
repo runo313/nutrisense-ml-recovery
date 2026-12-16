@@ -2,7 +2,7 @@
 name = "nutrisense-ml-recovery"
 version = "0.1.0"
 description = "Next-Day Recovery Prediction for NutriSense"
-requires-python = ">=3.13"
+requires-python = ">=3.9"
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
