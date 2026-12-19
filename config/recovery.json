@@ -47,11 +47,16 @@
   "_open_decisions": [
     "min_hrv_readings_per_day: revisit after the audit reports how many days rest on a single reading; change it in NutriSense and here together"
   ],
+  "modeling": { "test_fraction": 0.3 },
   "features": [
   "hrv_deviation", "hrv_deviation_lag1", "hrv_deviation_3d", "hrv_deviation_7d",
   "resting_hr_deviation", "active_energy_deviation", "active_energy_3d",
-  "sleep_total_min", "sleep_deep_min", "sleep_total_3d", "sleep_missing",
-  "hrv_sleep_mean", "steps", "on_watch", "is_bad_day"
-  ],
-  "modeling": { "test_fraction": 0.3 }
+  "sleep_total_min", "sleep_total_3d", "sleep_missing",
+  "steps", "on_watch", "is_bad_day"
+],
+"openmhc": {
+  "night_start_hour": 18,
+  "sleep_scale": 60,
+  "min_labelable_days": 90
+}
 }
