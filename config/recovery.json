@@ -59,5 +59,6 @@
   "sleep_scale": 60,
   "min_labelable_days": 90,
   "sleep_valid_min": [180, 900]
-}
+},
+"split_file": "splits/sharable_users_seed42_2026.json"
 }
