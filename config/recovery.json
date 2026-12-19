@@ -57,6 +57,7 @@
 "openmhc": {
   "night_start_hour": 18,
   "sleep_scale": 60,
-  "min_labelable_days": 90
+  "min_labelable_days": 90,
+  "sleep_valid_min": [180, 900]
 }
 }
