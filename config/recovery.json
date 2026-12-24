@@ -1,7 +1,7 @@
 {
   "label": {
     "threshold_id": "hrv_sdnn_baseline_deviation",
-    "bound_field": "soft_bound",
+    "bound_field": "hard_bound",
     "comparison": "strictly_less_than",
     "target_offset_days": 1,
     "deviation_formula": "(value - baseline) / baseline"
@@ -48,15 +48,19 @@
     "min_hrv_readings_per_day: revisit after the audit reports how many days rest on a single reading; change it in NutriSense and here together"
   ],
   "modeling": { "test_fraction": 0.3 },
-  "features": [
-  "hrv_deviation", "hrv_deviation_lag1", "hrv_deviation_3d", "hrv_deviation_7d",
-  "resting_hr_deviation", "active_energy_deviation", "active_energy_3d",
-  "sleep_total_min", "sleep_total_3d", "sleep_missing",
-  "steps", "on_watch", "is_bad_day"
-],
+    "features": [
+    "hrv_30d_to_90d_ratio","tomorrow_hrv_cv_30d","hrv_cv_90d",
+    "hrv_ewm_to_tomorrow_cutoff","hrv_7d_to_tomorrow_cutoff_z","hrv_deviation",
+    "hrv_deviation_lag1","tomorrow_hrv_baseline",
+    "resting_hr_deviation","resting_hr_deviation_7d",
+    "autonomic_divergence","bad_days_last_7d","active_energy_deviation",
+    "active_energy_deviation_3d", "sleep_deviation","day_of_week"
+  ],
 "openmhc": {
   "night_start_hour": 18,
   "sleep_scale": 60,
-  "min_labelable_days": 90
-}
+  "min_labelable_days": 90,
+  "sleep_valid_min": [180, 900]
+},
+"split_file": "splits/sharable_users_seed42_2026.json"
 }

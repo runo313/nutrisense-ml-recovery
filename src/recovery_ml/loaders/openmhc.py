@@ -1,4 +1,3 @@
-# Opus 5.5
 """Turn the OpenMHC release into the same per-user daily table build_daily produces for an Apple Health export."""
 import json
 from pathlib import Path
@@ -47,7 +46,8 @@ def watch_days(devices: dict, user_id: str) -> set:
     return days
 
 
-def hourly_to_daily(row: dict, sleep_scale: float, night_start_hour: int) -> DataFrame:
+def hourly_to_daily(row: dict,sleep_scale: float, night_start_hour: int,
+                    sleep_valid_min: list | tuple | None = None,) -> DataFrame:
     """Daily steps (Watch first, iPhone fallback), active energy, and sleep attached to the morning it ends."""
     names = row["channel_names"]
     values = np.array(row["values"], dtype=float)
@@ -60,34 +60,37 @@ def hourly_to_daily(row: dict, sleep_scale: float, night_start_hour: int) -> Dat
     hourly["night"] = (ts + pd.to_timedelta(next_day, unit="D")).dt.strftime("%Y-%m-%d")
 
     # a whole day (or night) of zeros means no data, not zero activity
-    day = (hourly.groupby("local_date")[["watch_steps", "phone_steps", "active_energy"]]
-                 .sum(min_count=1).replace(0, np.nan))
+    day = (
+        hourly.groupby("local_date")[["watch_steps", "phone_steps", "active_energy"]]
+        .sum(min_count=1)
+        .replace(0, np.nan)
+    )
     sleep = hourly.groupby("night")["asleep"].sum(min_count=1).replace(0, np.nan) * sleep_scale
+    if sleep_valid_min is not None:
+        sleep = sleep.where(sleep.between(sleep_valid_min[0], sleep_valid_min[1], inclusive="both"))
 
     day = day.reindex(day.index.union(sleep.index))
     daily = DataFrame(index=day.index)
     daily["steps"] = day["watch_steps"].fillna(day["phone_steps"])
-    daily["steps_source"] = (pd.Series(np.where(day["watch_steps"].notna(), "watch", "phone"), index=day.index)
-                               .where(daily["steps"].notna()))
+    daily["steps_source"] = pd.Series(
+        np.where(day["watch_steps"].notna(), "watch", "phone"), index=day.index
+    ).where(daily["steps"].notna())
     daily["active_energy"] = day["active_energy"]
     daily["sleep_total_min"] = sleep
     daily.index.name = "local_date"
     return daily
 
 
-def user_daily_table(
-    row: dict,
-    hk_by_user: dict[str, DataFrame],
-    devices: dict,
-    sleep_scale: float,
-    night_start_hour: int,
-) -> DataFrame | None:
+def user_daily_table( row: dict, hk_by_user: dict[str, DataFrame], devices: dict, sleep_scale: float, 
+                     night_start_hour: int,sleep_valid_min: list | tuple | None = None,) -> DataFrame | None:
     """One user's daily table on a full calendar, limited to watch days. None if there's no HRV."""
     user_id = row["user_id"]
     if user_id not in hk_by_user:
         return None
 
-    daily = hourly_to_daily(row, sleep_scale, night_start_hour).join(hk_by_user[user_id], how="outer")
+    daily = hourly_to_daily(
+        row, sleep_scale, night_start_hour, sleep_valid_min=sleep_valid_min
+    ).join(hk_by_user[user_id], how="outer")
     daily = daily[daily.index.isin(watch_days(devices, user_id))]
     if daily.empty or daily["hrv_mean"].notna().sum() == 0:
         return None
@@ -111,13 +114,18 @@ def build_openmhc_training_table(data_dir: str | Path, features: list, openmhc_c
     hk_by_user = load_hk_daily(data_dir)
     devices = load_devices(data_dir)
     traj = load_from_disk(str(data_dir / "hourly_trajectory"))
+    sleep_valid_min = openmhc_cfg.get("sleep_valid_min")
 
     tables = []
     for i in range(len(traj)):
         row = traj[i]
         daily = user_daily_table(
-            row, hk_by_user, devices,
-            openmhc_cfg["sleep_scale"], openmhc_cfg["night_start_hour"],
+            row,
+            hk_by_user,
+            devices,
+            openmhc_cfg["sleep_scale"],
+            openmhc_cfg["night_start_hour"],
+            sleep_valid_min=sleep_valid_min,
         )
         if daily is None:
             continue
