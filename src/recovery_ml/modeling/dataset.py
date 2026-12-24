@@ -42,7 +42,7 @@ def build_training_table(labeled: DataFrame, features: list, bound: float | None
     df["resting_hr_deviation_7d"] = df["resting_hr_deviation"].rolling(window=7, min_periods=1).mean()
     df["autonomic_divergence"] = df["rhr_zscore"] - df["hrv_zscore"]
     df["active_energy_deviation_3d"] = df["active_energy_deviation"].rolling(window=3, min_periods=1).mean()
-    df["day_of_week"] = pd.to_datetime(df["local_date"]).dt.dayofweek.astype(int)
+    df["day_of_week"] = pd.to_datetime(df["local_date"]).dt.day_of_week.astype(int)
 
     df["target"] = df["label_next_day_bad"].astype("float64")
 
