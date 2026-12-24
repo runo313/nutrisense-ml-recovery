@@ -226,3 +226,4 @@ src/.DS_Store
 reports/
 check.py
 local/
+models/
